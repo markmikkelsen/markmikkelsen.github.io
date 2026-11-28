@@ -1,6 +1,7 @@
 import {
   access,
   copyFile,
+  cp,
   mkdir,
   readdir,
   readFile,
@@ -90,12 +91,84 @@ const socialImages = {
     alt: "Gannet logo: open-source software for in vivo MRS",
   },
 };
+// Problems found while building; reported together at the end.
+const missing = [];
 const bibliography = JSON.parse(
   await readFile(path.join(root, "assets/publications.json"), "utf8"),
 );
-const publicationsByDoi = new Map(
-  bibliography.map((publication) => [publication.doi, publication]),
-);
+const knownRoles = ["First author", "Senior author"];
+const textFields = ["title", "authors", "citation", "doi", "type"];
+const publicationsByDoi = new Map();
+// Entries with missing fields; already reported, so they are not rendered.
+const invalidPublications = new Set();
+for (const [index, publication] of bibliography.entries()) {
+  const label = `publications.json[${index}]`;
+  const problemCount = missing.length;
+  if (!Number.isInteger(publication.year))
+    missing.push(`${label}: year must be an integer`);
+  for (const field of textFields)
+    if (typeof publication[field] !== "string" || !publication[field].trim())
+      missing.push(`${label}: missing ${field}`);
+  if (missing.length > problemCount) invalidPublications.add(publication);
+  if (publication.role !== undefined && !knownRoles.includes(publication.role))
+    missing.push(`${label}: unknown role "${publication.role}"`);
+  if (publicationsByDoi.has(publication.doi))
+    missing.push(`${label}: duplicate DOI ${publication.doi}`);
+  else publicationsByDoi.set(publication.doi, publication);
+}
+const decodeHtml = (value) =>
+  value.replace(
+    /&(amp|lt|gt|quot|#39|nbsp);/g,
+    (_, entity) =>
+      ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " })[
+        entity
+      ],
+  );
+// The visible text of an HTML fragment, with whitespace collapsed.
+const plainText = (html) =>
+  decodeHtml(html.replace(/<[^>]+>/g, ""))
+    .replace(/\s+/g, " ")
+    .trim();
+// The value of an attribute in a single HTML tag, quoted either way.
+const attribute = (tag, name) => {
+  const match = tag.match(
+    new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i"),
+  );
+  return match ? (match[1] ?? match[2]) : undefined;
+};
+// Differences between a publication as written on the publications page and
+// its entry in publications.json.
+const publicationMismatches = (article, publication) => {
+  const problems = [];
+  const heading = article.match(/<h[34]>([\s\S]*?)<\/h[34]>/)?.[1] ?? "";
+  if (plainText(heading) !== publication.title) problems.push("title");
+  const [authors = "", citation = ""] = [
+    ...article.matchAll(/<p>([\s\S]*?)<\/p>/g),
+  ].map(([, text]) => text);
+  // My name is bold on the page and capitalized in the JSON.
+  const ownName = publication.authors.includes("MIKKELSEN M");
+  if (
+    plainText(authors) !==
+      publication.authors.replace("MIKKELSEN M", "Mikkelsen M") ||
+    ownName !== authors.includes("<strong>Mikkelsen M</strong>")
+  )
+    problems.push("authors");
+  if (plainText(citation) !== publication.citation) problems.push("citation");
+  if (attribute(article, "data-year") !== String(publication.year))
+    problems.push("year");
+  const label = attribute(
+    article.match(/<a\b[^>]*href="https:\/\/doi\.org\/[^>]*>/)?.[0] ?? "",
+    "aria-label",
+  );
+  if (decodeHtml(label ?? "") !== `DOI for ${publication.title}`)
+    problems.push("DOI link label");
+  if (
+    article.includes('<span class="tag">Preprint</span>') !==
+    (publication.type === "Preprint")
+  )
+    problems.push("Preprint tag");
+  return problems;
+};
 const escapeHtml = (value) =>
   value.replace(
     /[&<>"']/g,
@@ -104,7 +177,7 @@ const escapeHtml = (value) =>
         char
       ],
   );
-const publicationRoles = ["First author", "Senior author"].filter((role) =>
+const publicationRoles = knownRoles.filter((role) =>
   bibliography.some((publication) => publication.role === role),
 );
 const roleFilters =
@@ -119,7 +192,7 @@ const roleFilters =
   "</div>";
 const publicationTypes = [
   ...new Set(bibliography.map((publication) => publication.type)),
-];
+].filter((type) => typeof type === "string");
 const typeFilters =
   '<div class="filters pub-type-filters" role="group" aria-label="Filter by publication type">' +
   '<button class="filter" data-type="all" aria-pressed="true">All types</button>' +
@@ -137,16 +210,22 @@ await writeFile(path.join(output, ".nojekyll"), "\n");
 
 for (const file of rootFiles)
   await copyFile(path.join(root, file), path.join(output, file));
-for (const file of await readdir(path.join(root, "assets"))) {
-  await copyFile(
-    path.join(root, "assets", file),
-    path.join(output, "assets", file),
-  );
-}
+// Copy assets, including any subfolders, but not hidden files such as
+// .DS_Store.
+await cp(path.join(root, "assets"), path.join(output, "assets"), {
+  recursive: true,
+  filter: (source) => !path.basename(source).startsWith("."),
+});
+// A page left out of the list above would silently never be published.
+for (const file of await readdir(root))
+  if (file.endsWith(".html") && !pages.includes(file))
+    missing.push(`${file}: not in the build's page list`);
 
 for (const page of pages) {
   const source = await readFile(path.join(root, page), "utf8");
   const currentPage = source.match(/<body\b[^>]*\bdata-page="([^"]+)"/)?.[1];
+  if (!currentPage && page !== "404.html")
+    missing.push(`${page}: missing data-page on <body>`);
   let html = source;
   for (const [name, partial] of Object.entries(partials)) {
     const marker = `<!-- include:${name} -->`;
@@ -197,13 +276,55 @@ for (const page of pages) {
     if (html.split(roleMarker).length !== 2)
       throw new Error("Expected one publication role filter marker");
     html = html.replace(roleMarker, () => roleFilters);
+    // The hand-written year filters must match the year sections.
+    const sectionYears = [
+      ...html.matchAll(/<section\b[^>]*\bdata-pub-year="(\d+)"/g),
+    ].map(([, year]) => year);
+    const filterYears = [
+      ...html.matchAll(/<button\b[^>]*\bdata-year="(\d+)"/g),
+    ].map(([, year]) => year);
+    if (sectionYears.join() !== filterYears.join())
+      missing.push(
+        `${page}: year filters (${filterYears.join(", ")}) do not match ` +
+          `year sections (${sectionYears.join(", ")})`,
+      );
+    // Each year's section may hold only that year's publications.
+    for (const [section, year] of html.matchAll(
+      /<section\b[^>]*\bdata-pub-year="(\d+)"[\s\S]*?<\/section>/g,
+    ))
+      for (const [, articleYear] of section.matchAll(
+        /<article\b[^>]*\bdata-year="(\d+)"/g,
+      ))
+        if (articleYear !== year)
+          missing.push(
+            `${page}: a ${articleYear} publication is in the ${year} section`,
+          );
+    const listedDois = new Set();
     html = html.replace(
       /<article\b[^>]*class="pub"[^>]*>[\s\S]*?<\/article>/g,
       (article) => {
         const doi = article.match(/href="https:\/\/doi\.org\/([^"#]+)"/)?.[1];
+        if (!doi) {
+          const title = plainText(
+            article.match(/<h[34]>([\s\S]*?)<\/h[34]>/)?.[1] ?? "",
+          );
+          missing.push(`${page}: no DOI link for "${title}"`);
+          return article;
+        }
+        if (listedDois.has(doi)) missing.push(`${page}: ${doi} is listed twice`);
+        listedDois.add(doi);
         const publication = publicationsByDoi.get(doi);
-        if (!publication?.type)
-          throw new Error(`Missing publication type in JSON for ${doi}`);
+        if (!publication) {
+          missing.push(`${page}: ${doi} is not in publications.json`);
+          return article;
+        }
+        if (invalidPublications.has(publication)) return article;
+        const mismatches = publicationMismatches(article, publication);
+        if (mismatches.length)
+          missing.push(
+            `${page}: ${doi} differs from publications.json in ` +
+              mismatches.join(", "),
+          );
         const role = publication.role ? escapeHtml(publication.role) : "";
         let tagged = article.replace(
           "<article ",
@@ -221,6 +342,9 @@ for (const page of pages) {
         return tagged;
       },
     );
+    for (const doi of publicationsByDoi.keys())
+      if (!listedDois.has(doi))
+        missing.push(`publications.json: ${doi} is not on ${page}`);
   }
   await writeFile(path.join(output, page), html);
 }
@@ -258,7 +382,6 @@ await writeFile(
     "\n</urlset>\n",
 );
 
-const missing = [];
 const builtPages = new Map();
 for (const page of pages) {
   const html = await readFile(path.join(output, page), "utf8");
@@ -274,11 +397,22 @@ for (const [page, { html }] of builtPages) {
     page !== "404.html" &&
     ![...html.matchAll(/<meta\b[^>]*>/gi)].some(
       ([tag]) =>
-        /\bname\s*=\s*["']description["']/i.test(tag) &&
-        /\bcontent\s*=\s*(["'])[^"']*\S[^"']*\1/i.test(tag),
+        attribute(tag, "name")?.toLowerCase() === "description" &&
+        attribute(tag, "content")?.trim(),
     )
   )
     missing.push(`${page}: missing description`);
+  // A misspelled include marker or placeholder would otherwise be published.
+  for (const [leftover] of html.matchAll(
+    /<!--\s*include:[^>]*-->|\{\{\s*[\w.-]+\s*\}\}/g,
+  ))
+    missing.push(`${page}: unexpanded ${leftover}`);
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
+  for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i)))
+    missing.push(`${page}: duplicate id "${id}"`);
+  for (const [image] of html.matchAll(/<img\b[^>]*>/gi))
+    if (attribute(image, "alt") === undefined)
+      missing.push(`${page}: image without alt text: ${image}`);
   if (page !== "404.html" && !/<link rel="canonical" href="https:/.test(html))
     missing.push(`${page}: missing canonical URL`);
   const ogImage = html.match(
