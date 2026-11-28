@@ -39,6 +39,14 @@ grouped by year, newest first, and keep their JSON order within a year. Types ot
 `Original research` are shown as a tag. The build fails if an entry is missing a field, has an
 unknown role, or repeats a DOI.
 
+Papers published online ahead of an issue can be cited as, for example,
+`Sci Data. Published online November 27, 2026`. Every week, the
+`.github/workflows/update-citations.yml` workflow runs `scripts/update-citations.mjs`, which looks
+up each citation without a volume and pages in Crossref and opens a pull request filling them in
+(`Journal. YEAR;VOLUME(ISSUE):PAGES`) once the issue is out. It keeps the journal abbreviation
+already in the citation and updates `year` to the issue's year. Run it manually from the Actions
+tab, or locally with `node scripts/update-citations.mjs`.
+
 ## Features
 
 - Responsive navigation and page layouts

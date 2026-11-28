@@ -1,0 +1,56 @@
+name: Update publication citations
+
+# Every week, look up papers published online ahead of an issue in Crossref, and open a pull
+# request that fills in their volume, issue, and pages once they are available.
+on:
+  schedule:
+    # Sundays at midnight New York time, adjusted for daylight saving time.
+    - cron: "0 0 * * 0"
+      timezone: "America/New_York"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: citation-updates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - id: check
+        run: node scripts/update-citations.mjs --summary "$RUNNER_TEMP/citations.md"
+        env:
+          # Optional contact address for Crossref, set as a repository variable.
+          CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
+      # Make sure the updated JSON still builds before proposing it.
+      - if: steps.check.outputs.changed == 'true'
+        run: npm run build
+      - if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=citation-updates
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git commit -am "Update publication citations from Crossref"
+          git push --force origin "$branch"
+          state=$(gh pr view "$branch" --json state --jq .state 2>/dev/null || true)
+          if [ "$state" = OPEN ]; then
+            gh pr edit "$branch" --body-file "$RUNNER_TEMP/citations.md"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "Update publication citations" --body-file "$RUNNER_TEMP/citations.md"
+          fi
