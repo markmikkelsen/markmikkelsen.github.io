@@ -43,11 +43,11 @@
   },
   {
     "year": 2026,
-    "title": "Eye-Tracking-BIDS: the Brain Imaging Data Structure extended to gaze position and pupil data",
-    "authors": "Szinte M, Bach DR, Draschkow D, Esteban O, Gagl B, Gau R, Gregorova K, Halchenko YO, Huberty S, Kling SM, Kulkarni S, The BIDS Maintainers, Markiewicz CJ, MIKKELSEN M, Oostenveld R, Pfarr JK",
-    "citation": "bioRxiv. Published online February 5, 2026",
-    "doi": "10.64898/2026.02.03.703514",
-    "type": "Preprint"
+    "title": "A Brain Imaging Data Structure extension for eye-tracking gaze position and pupil size data",
+    "authors": "Szinte M, Bach DR, Draschkow D, Esteban O, Gagl B, Gau R, Gregorova K, Halchenko YO, Huberty S, Kling SM, Kulkarni S, Markiewicz CJ, MIKKELSEN M, Oostenveld R, Pfarr JK",
+    "citation": "Sci Data. Published online November 27, 2026",
+    "doi": "10.1038/s41597-026-08793-w",
+    "type": "Original research"
   },
   {
     "year": 2025,
