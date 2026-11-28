@@ -33,7 +33,7 @@ Edit `partials/head.html` to update the `<head>` tags shared by every page (char
 - Responsive navigation and page layouts
 - Light and dark themes with locally remembered preference
 - Accessible skip links, focus states, landmarks, and reduced-motion support
-- 63 peer-reviewed publications and one labeled preprint, with full author lists and DOI links
+- 64 peer-reviewed publications, with full author lists and DOI links
 - Direct DOI and authoritative source links
 - Page-specific titles, descriptions, and Open Graph summaries
 - Favicon, custom 404 page, `robots.txt`, and GitHub Pages compatibility
