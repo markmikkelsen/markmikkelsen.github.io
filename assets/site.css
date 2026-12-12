@@ -208,7 +208,7 @@ h3 {
 }
 .hero-name {
   display: block;
-  font-size: clamp(2.36rem, 4.404vw, 3.146rem);
+  font-size: clamp(2.714rem, 5.065vw, 3.618rem);
   letter-spacing: -0.01em;
   color: var(--ink);
 }
