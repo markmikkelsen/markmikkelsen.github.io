@@ -245,6 +245,8 @@ h3 {
   font-size: 0.75rem;
 }
 .hero-art {
+  width: 80%;
+  justify-self: center;
   aspect-ratio: 1;
   position: relative;
   display: grid;
