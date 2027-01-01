@@ -817,9 +817,9 @@ footer {
 }
 .footer-meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 .footer-links {
   display: flex;
