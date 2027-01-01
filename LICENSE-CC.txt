@@ -1,8 +1,8 @@
 Creative Commons Attribution 4.0 International (CC BY 4.0)
 
-Copyright (c) 2026 Mark Mikkelsen
+Copyright (c) 2026–2027 Mark Mikkelsen
 
-Unless otherwise noted, the original non-software content of this academic
+Unless otherwise noted, the original non-software content of this professional
 website—including text, original illustrations, graphics, and other authored
 media—is licensed under the Creative Commons Attribution 4.0 International
 License.
@@ -20,7 +20,7 @@ Full legal code:
 https://creativecommons.org/licenses/by/4.0/legalcode
 
 Suggested attribution:
-"Academic website content by Mark Mikkelsen, licensed under CC BY 4.0
+"Professional website content by Mark Mikkelsen, licensed under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). Changes were made."
 
 Scope and exclusions
